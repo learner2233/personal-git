@@ -1,0 +1,480 @@
+{
+  "name": "Auto-Block IPs",
+  "nodes": [
+    {
+      "parameters": {
+        "jsCode": "// Validate and sanitize the incoming IP address\nconst ip = $input.item.json.ip || $input.item.json.body?.ip || '';\n\n// Basic IP validation regex\nconst ipv4Regex = /^(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\\.(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\\.(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\\.(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)$/;\nconst ipv6Regex = /^(?:[0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}$/;\n\nif (!ip) {\n  throw new Error('No IP address provided');\n}\n\nif (!ipv4Regex.test(ip) && !ipv6Regex.test(ip)) {\n  throw new Error('Invalid IP address format');\n}\n\n// Check if IP is in whitelist (never block these)\nconst whitelist = [\n  '127.0.0.1',\n  '::1',\n  '10.0.0.0/8',\n  '172.16.0.0/12',\n  '192.168.0.0/16'\n];\n\n// Simple check for private IPs (you can expand this)\nconst isPrivate = ip.startsWith('10.') || \n                  ip.startsWith('172.') || \n                  ip.startsWith('192.168.') ||\n                  ip === '127.0.0.1';\n\nreturn {\n  json: {\n    ip: ip,\n    timestamp: new Date().toISOString(),\n    isPrivate: isPrivate,\n    source: $input.item.json.source || 'webhook',\n    originalRequest: $input.item.json\n  }\n};"
+      },
+      "id": "a71cb4c6-91f6-47ad-a60e-7463c229e8e6",
+      "name": "Validate & Sanitize IP",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -720,
+        144
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "e50275d9-c0f8-4727-a3ea-6d7aa5632afb",
+              "leftValue": null,
+              "rightValue": 50,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "fa6dfad2-f62a-4339-8faa-b857f1f8c35f",
+      "name": "Is Private IP?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -560,
+        144
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://api.abuseipdb.com/api/v2/check",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "httpHeaderAuth",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "7f4ca57e-2111-461e-b311-96f8d7f5e9b4",
+      "name": "Check AbuseIPDB",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        -336,
+        96
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "t48EhEQRTHy99QmY",
+          "name": "Header Auth account 2"
+        }
+      },
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{$json[\"data\"][\"abuseConfidenceScore\"]}}",
+              "operation": "largerEqual",
+              "value2": 75
+            }
+          ],
+          "boolean": [
+            {
+              "value1": "={{$json[\"data\"][\"isWhitelisted\"]}}",
+              "operation": "notEqual",
+              "value2": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "8e11c543-4bcb-411a-af80-872f95a03f63",
+      "name": "Highly Malicious?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -144,
+        96
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{$json[\"data\"][\"abuseConfidenceScore\"]}}",
+              "operation": "largerEqual",
+              "value2": 25
+            },
+            {
+              "value1": "={{$json[\"data\"][\"abuseConfidenceScore\"]}}",
+              "operation": "smaller",
+              "value2": 75
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5dae08b4-e2c1-4d13-8097-e2189b82df9b",
+      "name": "Moderate Risk?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -144,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "1ef49a6a-dabe-4ac2-9d9f-8266ae888dbf",
+      "name": "Format Block Log",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3,
+      "position": [
+        272,
+        32
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "42136b73-e1d3-4cae-8454-fdb4124165e4",
+      "name": "Format Watch Log",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3,
+      "position": [
+        64,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "5cd3b153-2067-478f-8523-5e9be586d818",
+      "name": "Format Allow Log",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3,
+      "position": [
+        -144,
+        384
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "95793a3a-4c32-4a8a-9867-f64a4e22910b",
+      "name": "Format Skip Log",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3,
+      "position": [
+        -352,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "messageType": "block",
+        "blocksUi": {
+          "blocksValues": [
+            {
+              "type": "section",
+              "text": {
+                "type": "mrkdwn",
+                "text": "={{$json[\"logEntry\"]}}"
+              }
+            },
+            {
+              "type": "divider"
+            },
+            {
+              "type": "context",
+              "elements": [
+                {
+                  "type": "mrkdwn",
+                  "text": "=Security Check ID: {{$execution.id}} | Node: {{$node.name}}"
+                }
+              ]
+            }
+          ]
+        },
+        "otherOptions": {}
+      },
+      "id": "4776a317-326f-49e1-a0fc-6524dd768c47",
+      "name": "Send to Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.1,
+      "position": [
+        464,
+        192
+      ],
+      "webhookId": "fcf6218c-86f2-4275-a557-182f15c0881f"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "86eedcf6-e6c1-4a54-bb22-f4415a076ff3",
+      "name": "Save to File",
+      "type": "n8n-nodes-base.writeBinaryFile",
+      "typeVersion": 1,
+      "position": [
+        464,
+        336
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "respondWith": "allIncomingItems",
+        "options": {}
+      },
+      "id": "851ad940-b32c-4e7a-b97b-92e809758c7b",
+      "name": "Send Response",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        672,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "path": "log-ip",
+        "responseMode": "responseNode",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "X-Security-Check",
+                "value": "Processed"
+              }
+            ]
+          }
+        }
+      },
+      "id": "1cec1a2c-624a-4e14-bc30-21dd5ee13c88",
+      "name": "Receive IP",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -880,
+        144
+      ],
+      "webhookId": "ip-checker-webhook"
+    },
+    {
+      "parameters": {
+        "source": "parameter",
+        "workflowJson": "sudo ufw deny from {{$json.ip}}\n\n\n",
+        "mode": "each",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        64,
+        16
+      ],
+      "id": "365ed288-c674-4ac1-bf85-956dd5aae5b7",
+      "name": "Execute Workflow"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Validate & Sanitize IP": {
+      "main": [
+        [
+          {
+            "node": "Is Private IP?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Private IP?": {
+      "main": [
+        [
+          {
+            "node": "Format Skip Log",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Check AbuseIPDB",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check AbuseIPDB": {
+      "main": [
+        [
+          {
+            "node": "Highly Malicious?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Moderate Risk?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Highly Malicious?": {
+      "main": [
+        [
+          {
+            "node": "Execute Workflow",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format Allow Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Moderate Risk?": {
+      "main": [
+        [
+          {
+            "node": "Format Watch Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Block Log": {
+      "main": [
+        [
+          {
+            "node": "Send to Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Watch Log": {
+      "main": [
+        [
+          {
+            "node": "Send to Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Allow Log": {
+      "main": [
+        [
+          {
+            "node": "Send to Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Skip Log": {
+      "main": [
+        [
+          {
+            "node": "Send to Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send to Slack": {
+      "main": [
+        [
+          {
+            "node": "Save to File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save to File": {
+      "main": [
+        [
+          {
+            "node": "Send Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Receive IP": {
+      "main": [
+        [
+          {
+            "node": "Validate & Sanitize IP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "5be20b53-8fe4-421e-afe1-3030148da991",
+  "meta": {
+    "instanceId": "6112a7a77aae4dd41957f9937315c0a8053985ebfff665b95cbbe8c4ad861924"
+  },
+  "id": "bZ164kgqsF96O1t4",
+  "tags": [
+    {
+      "createdAt": "2025-08-12T21:00:59.378Z",
+      "updatedAt": "2025-08-12T21:00:59.378Z",
+      "id": "QGAR0AGZRWjzqv3E",
+      "name": "IP Blocking"
+    },
+    {
+      "createdAt": "2025-08-12T21:00:59.582Z",
+      "updatedAt": "2025-08-12T21:00:59.582Z",
+      "id": "TCZRQEZPgsi5vbug",
+      "name": "Automation"
+    },
+    {
+      "createdAt": "2025-08-12T21:00:59.554Z",
+      "updatedAt": "2025-08-12T21:00:59.554Z",
+      "id": "jE7KQf5WnCZxVImM",
+      "name": "Firewall"
+    },
+    {
+      "createdAt": "2025-08-12T20:44:22.087Z",
+      "updatedAt": "2025-08-12T20:44:22.087Z",
+      "id": "jvm5Eujgbo0V9LIM",
+      "name": "Security"
+    }
+  ]
+}

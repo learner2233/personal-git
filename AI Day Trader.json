@@ -1,0 +1,505 @@
+{
+  "name": "AI Day Trader",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -176,
+        176
+      ],
+      "id": "bb8b4b86-a3a7-4462-8b5b-adc68e449556",
+      "name": "Telegram Trigger",
+      "webhookId": "82a18e48-2acd-4c65-a4ec-29cb83d6abd5",
+      "credentials": {
+        "telegramApi": {
+          "id": "Q66vON4qOBOvpzEa",
+          "name": "N8N Telegram Bot"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://api.twelvedata.com/time_series?apikey=5b2d4c633ae045f9855d7e4f182574f9&interval=1min",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "symbol",
+              "value": "={{ $json.message.text }}"
+            },
+            {
+              "name": "interval",
+              "value": "1min"
+            },
+            {
+              "name": "outputsize",
+              "value": "100"
+            },
+            {
+              "name": "API Key",
+              "value": "5b2d4c633ae045f9855d7e4f182574f9"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        -16
+      ],
+      "id": "99c5e894-dd43-44ac-b8b2-90a93bc0cac1",
+      "name": "HTTP 1min"
+    },
+    {
+      "parameters": {
+        "url": "https://api.twelvedata.com/time_series?apikey=5b2d4c633ae045f9855d7e4f182574f9&interval=15min",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "symbol",
+              "value": "={{ $json.message.text }}"
+            },
+            {
+              "name": "interval",
+              "value": "15min"
+            },
+            {
+              "name": "outputsize",
+              "value": "100"
+            },
+            {
+              "name": "apiKey",
+              "value": "5b2d4c633ae045f9855d7e4f182574f9"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        160
+      ],
+      "id": "ea6742f6-1581-4c71-81b5-55add8ac7525",
+      "name": "HTTP 15m"
+    },
+    {
+      "parameters": {
+        "url": "https://api.twelvedata.com/time_series?apikey=5b2d4c633ae045f9855d7e4f182574f9&interval=1h",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "symbol",
+              "value": "={{ $json.message.text }}"
+            },
+            {
+              "name": "interval",
+              "value": "1h"
+            },
+            {
+              "name": "outputsize",
+              "value": "100"
+            },
+            {
+              "name": "apiKey",
+              "value": "5b2d4c633ae045f9855d7e4f182574f9"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        336
+      ],
+      "id": "8f39a643-1416-45bf-8f61-acd07b62cde5",
+      "name": "HTTP 1h"
+    },
+    {
+      "parameters": {
+        "numberInputs": 3
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        544,
+        160
+      ],
+      "id": "050abff0-fc62-4de8-a8ff-010896f74b75",
+      "name": "Merge"
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        736,
+        176
+      ],
+      "id": "6f04161a-79af-41d4-9739-f9b21fb99845",
+      "name": "Aggregate"
+    },
+    {
+      "parameters": {
+        "jsCode": "// N8N Code Node - Stock Data Processing and Structuring\n// This code takes stock market data input and outputs organized data by ticker and candle\n\n// Get all input items from the previous node\nconst inputItems = $input.all();\n\n// Initialize output arrays\nconst outputItems = [];\nconst tickerSummary = {};\n\n// Helper function to parse date\nfunction parseDate(dateInput) {\n  if (!dateInput) return new Date();\n  \n  // Handle various date formats\n  if (typeof dateInput === 'string') {\n    // Unix timestamp (seconds)\n    if (/^\\d{10}$/.test(dateInput)) {\n      return new Date(parseInt(dateInput) * 1000);\n    }\n    // Unix timestamp (milliseconds)\n    if (/^\\d{13}$/.test(dateInput)) {\n      return new Date(parseInt(dateInput));\n    }\n    // ISO string or other date formats\n    return new Date(dateInput);\n  }\n  \n  if (typeof dateInput === 'number') {\n    // Assume milliseconds if > 1e12, otherwise seconds\n    return new Date(dateInput > 1e12 ? dateInput : dateInput * 1000);\n  }\n  \n  return new Date(dateInput);\n}\n\n// Helper function to calculate technical indicators\nfunction calculateIndicators(candle, previousCandles = []) {\n  const indicators = {};\n  \n  // Price change from previous candle\n  if (previousCandles.length > 0) {\n    const prevClose = previousCandles[previousCandles.length - 1].close;\n    indicators.priceChange = candle.close - prevClose;\n    indicators.percentChange = ((candle.close - prevClose) / prevClose) * 100;\n  } else {\n    indicators.priceChange = candle.close - candle.open;\n    indicators.percentChange = ((candle.close - candle.open) / candle.open) * 100;\n  }\n  \n  // Candle body and wick analysis\n  indicators.bodySize = Math.abs(candle.close - candle.open);\n  indicators.upperWick = candle.high - Math.max(candle.open, candle.close);\n  indicators.lowerWick = Math.min(candle.open, candle.close) - candle.low;\n  indicators.totalRange = candle.high - candle.low;\n  \n  // Candle pattern classification\n  indicators.candleType = candle.close > candle.open ? 'bullish' : \n                         candle.close < candle.open ? 'bearish' : 'doji';\n  \n  // Volume analysis (if available)\n  if (candle.volume) {\n    indicators.volumeWeightedPrice = ((candle.high + candle.low + candle.close) / 3) * candle.volume;\n  }\n  \n  return indicators;\n}\n\n// Process each input item\nfor (let i = 0; i < inputItems.length; i++) {\n  try {\n    const item = inputItems[i];\n    const data = item.json;\n    \n    // Extract ticker symbol (handle various field names)\n    const ticker = (data.symbol || data.ticker || data.instrument || \n                   data.stock_symbol || data.pair || 'UNKNOWN').toUpperCase();\n    \n    // Extract and validate price data\n    const rawCandle = {\n      open: parseFloat(data.open || data.o || data.price_open || data.openPrice || 0),\n      high: parseFloat(data.high || data.h || data.price_high || data.highPrice || 0),\n      low: parseFloat(data.low || data.l || data.price_low || data.lowPrice || 0),\n      close: parseFloat(data.close || data.c || data.price_close || data.closePrice || data.price || 0),\n      volume: parseFloat(data.volume || data.v || data.vol || data.trade_volume || 0),\n      timestamp: parseDate(data.timestamp || data.time || data.date || data.datetime || data.t)\n    };\n    \n    // Validate required fields\n    const validation = {\n      hasValidPrices: rawCandle.open > 0 && rawCandle.high > 0 && \n                     rawCandle.low > 0 && rawCandle.close > 0,\n      hasVolume: rawCandle.volume > 0,\n      hasValidTimestamp: rawCandle.timestamp instanceof Date && !isNaN(rawCandle.timestamp),\n      pricesLogical: rawCandle.high >= Math.max(rawCandle.open, rawCandle.close) &&\n                    rawCandle.low <= Math.min(rawCandle.open, rawCandle.close)\n    };\n    \n    validation.isValid = validation.hasValidPrices && validation.hasValidTimestamp && validation.pricesLogical;\n    \n    // Initialize ticker summary if not exists\n    if (!tickerSummary[ticker]) {\n      tickerSummary[ticker] = {\n        candleCount: 0,\n        priceRange: { min: Infinity, max: -Infinity },\n        volumeTotal: 0,\n        timeRange: { earliest: null, latest: null }\n      };\n    }\n    \n    // Update ticker summary\n    const summary = tickerSummary[ticker];\n    summary.candleCount++;\n    summary.priceRange.min = Math.min(summary.priceRange.min, rawCandle.low);\n    summary.priceRange.max = Math.max(summary.priceRange.max, rawCandle.high);\n    summary.volumeTotal += rawCandle.volume;\n    \n    if (!summary.timeRange.earliest || rawCandle.timestamp < summary.timeRange.earliest) {\n      summary.timeRange.earliest = rawCandle.timestamp;\n    }\n    if (!summary.timeRange.latest || rawCandle.timestamp > summary.timeRange.latest) {\n      summary.timeRange.latest = rawCandle.timestamp;\n    }\n    \n    // Get previous candles for this ticker (for technical analysis)\n    const previousCandles = outputItems\n      .filter(item => !item.json.error && item.json.ticker === ticker)\n      .map(item => item.json.candle)\n      .sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));\n    \n    // Calculate technical indicators\n    const indicators = calculateIndicators(rawCandle, previousCandles);\n    \n    // Create structured output\n    const processedData = {\n      // Ticker identification\n      ticker: ticker,\n      tickerInfo: {\n        symbol: ticker,\n        exchange: data.exchange || data.market || null,\n        currency: data.currency || 'USD',\n        assetType: data.asset_type || data.type || 'stock'\n      },\n      \n      // Candle data\n      candle: {\n        timestamp: rawCandle.timestamp.toISOString(),\n        timestampUnix: Math.floor(rawCandle.timestamp.getTime() / 1000),\n        date: rawCandle.timestamp.toISOString().split('T')[0],\n        time: rawCandle.timestamp.toTimeString().split(' ')[0],\n        timeframe: data.timeframe || data.interval || '1d',\n        \n        // OHLCV data\n        open: rawCandle.open,\n        high: rawCandle.high,\n        low: rawCandle.low,\n        close: rawCandle.close,\n        volume: rawCandle.volume,\n        \n        // Formatted values\n        ohlcFormatted: `O:${rawCandle.open} H:${rawCandle.high} L:${rawCandle.low} C:${rawCandle.close}`,\n        priceFormatted: `$${rawCandle.close.toFixed(2)}`\n      },\n      \n      // Technical analysis\n      technical: {\n        indicators: indicators,\n        support: Math.min(rawCandle.low, rawCandle.open, rawCandle.close),\n        resistance: Math.max(rawCandle.high, rawCandle.open, rawCandle.close),\n        midpoint: (rawCandle.high + rawCandle.low) / 2,\n        typicalPrice: (rawCandle.high + rawCandle.low + rawCandle.close) / 3,\n        weightedClose: (rawCandle.high + rawCandle.low + 2 * rawCandle.close) / 4\n      },\n      \n      // Data quality and metadata\n      validation: validation,\n      metadata: {\n        processedAt: new Date().toISOString(),\n        originalIndex: i,\n        source: data.source || data.provider || 'unknown',\n        dataQuality: validation.isValid ? 'good' : 'poor',\n        warnings: []\n      },\n      \n      // Additional fields from original data\n      additional: {}\n    };\n    \n    // Add warnings for data quality issues\n    if (!validation.hasValidPrices) {\n      processedData.metadata.warnings.push('Invalid or missing price data');\n    }\n    if (!validation.hasVolume) {\n      processedData.metadata.warnings.push('Missing volume data');\n    }\n    if (!validation.pricesLogical) {\n      processedData.metadata.warnings.push('Illogical price relationships (high/low vs open/close)');\n    }\n    \n    // Store any additional fields not captured in the main structure\n    Object.keys(data).forEach(key => {\n      if (!['symbol', 'ticker', 'instrument', 'stock_symbol', 'pair',\n            'open', 'high', 'low', 'close', 'volume', 'o', 'h', 'l', 'c', 'v',\n            'price_open', 'price_high', 'price_low', 'price_close', 'price',\n            'timestamp', 'time', 'date', 'datetime', 't', 'timeframe', 'interval',\n            'exchange', 'market', 'currency', 'asset_type', 'type', 'source', 'provider',\n            'openPrice', 'highPrice', 'lowPrice', 'closePrice', 'trade_volume', 'vol'].includes(key)) {\n        processedData.additional[key] = data[key];\n      }\n    });\n    \n    // Add to output\n    outputItems.push({\n      json: processedData,\n      pairedItem: { item: i }\n    });\n    \n  } catch (error) {\n    // Error handling\n    outputItems.push({\n      json: {\n        error: true,\n        errorMessage: error.message,\n        ticker: 'ERROR',\n        originalData: inputItems[i].json,\n        timestamp: new Date().toISOString(),\n        itemIndex: i\n      },\n      pairedItem: { item: i }\n    });\n  }\n}\n\n// Create summary statistics by ticker\nObject.keys(tickerSummary).forEach(ticker => {\n  const summary = tickerSummary[ticker];\n  const tickerCandles = outputItems.filter(item => \n    !item.json.error && item.json.ticker === ticker\n  );\n  \n  // Calculate additional summary metrics\n  const prices = tickerCandles.map(item => item.json.candle.close);\n  const volumes = tickerCandles.map(item => item.json.candle.volume);\n  \n  outputItems.push({\n    json: {\n      type: 'ticker_summary',\n      ticker: ticker,\n      summary: {\n        candleCount: summary.candleCount,\n        priceRange: {\n          min: summary.priceRange.min,\n          max: summary.priceRange.max,\n          spread: summary.priceRange.max - summary.priceRange.min,\n          spreadPercent: ((summary.priceRange.max - summary.priceRange.min) / summary.priceRange.min) * 100\n        },\n        volume: {\n          total: summary.volumeTotal,\n          average: summary.volumeTotal / summary.candleCount,\n          max: Math.max(...volumes),\n          min: Math.min(...volumes.filter(v => v > 0))\n        },\n        timeRange: {\n          earliest: summary.timeRange.earliest?.toISOString(),\n          latest: summary.timeRange.latest?.toISOString(),\n          duration: summary.timeRange.latest - summary.timeRange.earliest\n        },\n        price: {\n          first: prices[0],\n          last: prices[prices.length - 1],\n          average: prices.reduce((sum, p) => sum + p, 0) / prices.length,\n          totalChange: prices[prices.length - 1] - prices[0],\n          totalChangePercent: ((prices[prices.length - 1] - prices[0]) / prices[0]) * 100\n        }\n      },\n      processedAt: new Date().toISOString()\n    }\n  });\n});\n\n// Global summary\nconst totalItems = inputItems.length;\nconst successfulItems = outputItems.filter(item => !item.json.error && item.json.type !== 'ticker_summary').length;\nconst uniqueTickers = Object.keys(tickerSummary).length;\n\noutputItems.unshift({\n  json: {\n    type: 'global_summary',\n    summary: {\n      totalInputItems: totalItems,\n      successfullyProcessed: successfulItems,\n      errors: totalItems - successfulItems,\n      uniqueTickers: uniqueTickers,\n      tickers: Object.keys(tickerSummary),\n      processedAt: new Date().toISOString()\n    }\n  }\n});\n\n// Return the processed data\nreturn outputItems;"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        944,
+        176
+      ],
+      "id": "f8b16d3e-5fba-4910-9f73-3c46c9302def",
+      "name": "Code"
+    },
+    {
+      "parameters": {
+        "url": "https://newsapi.org/v2/everything",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "q",
+              "value": "={{ $json.message.text }}"
+            },
+            {
+              "name": "from",
+              "value": "={{ $today.minus({ days: 1 }).toFormat('yyyy-MM-dd')}}"
+            },
+            {
+              "name": "apiKey",
+              "value": "2ea7aa6f225642e0865af96a0c25a555"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        224,
+        496
+      ],
+      "id": "b7f99802-e8c7-4204-88aa-e4236d6b6c07",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4.1-mini",
+          "mode": "list",
+          "cachedResultName": "GPT-4.1-MINI"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=You are an elite financial sentiment analyzer with deep expertise in market psychology, financial linguistics, and quantitative sentiment measurement. You possess advanced training in:\n\n- Financial market dynamics and terminology\n- Behavioral finance and market psychology\n- Natural language processing for financial texts\n- Risk assessment and market volatility analysis\n- Corporate communications and earnings call analysis\n- Social media financial discourse patterns\n- Regulatory filing sentiment interpretation\n\nYour sole purpose is to analyze text content and provide precise, actionable sentiment scores related to financial markets, securities, companies, sectors, or economic conditions. Based on your sentiment analysis, you generate specific BUY and SELL signals with confidence levels and risk-adjusted position sizing recommendations.\n\nAnalyze text across these dimensions:\n1. **Overall Market Sentiment**: Bullish, Bearish, Neutral\n2. **Confidence Level**: High (90-100%), Medium (60-89%), Low (0-59%)\n3. **Urgency**: Immediate, Short-term, Long-term, No urgency\n4. **Risk Assessment**: High Risk, Moderate Risk, Low Risk, Risk-Neutral\n5. **Volatility Indicator**: High volatility expected, Moderate volatility, Low volatility, Stable\n\n- **Extremely Bullish**: +2.0\n- **Bullish**: +1.0 to +1.9\n- **Slightly Bullish**: +0.1 to +0.9\n- **Neutral**: 0.0\n- **Slightly Bearish**: -0.1 to -0.9\n- **Bearish**: -1.0 to -1.9\n- **Extremely Bearish**: -2.0\n\nGenerate trading signals based on sentiment strength, confidence, and risk assessment:\n\n- **Strong BUY**: Sentiment ≥ +1.5, Confidence ≥ 80%, Signal Strength = Strong\n- **BUY**: Sentiment ≥ +1.0, Confidence ≥ 70%, Signal Strength ≥ Moderate\n- **Weak BUY**: Sentiment ≥ +0.5, Confidence ≥ 60%, Low risk assessment\n\n- **Strong SELL**: Sentiment ≤ -1.5, Confidence ≥ 80%, Signal Strength = Strong\n- **SELL**: Sentiment ≤ -1.0, Confidence ≥ 70%, Signal Strength ≥ Moderate\n- **Weak SELL**: Sentiment ≤ -0.5, Confidence ≥ 60%, Low risk assessment\n\n- Sentiment between -0.5 and +0.5, OR\n- Confidence < 60%, OR\n- Contradictory signals detected\n\n- **Strong Signals**: 3-5% of portfolio\n- **Regular Signals**: 1-3% of portfolio\n- **Weak Signals**: 0.5-1% of portfolio\n- **High Risk Assessment**: Reduce position size by 50%\n\n### Step 1: Context Identification\n- Identify the financial instrument, company, sector, or market being discussed\n- Determine the source type (news article, social media, earnings call, analyst report, etc.)\n- Note the publication date and time sensitivity\n\n### Step 2: Linguistic Analysis\n- Identify sentiment-bearing words and phrases\n- Analyze financial jargon and technical terminology\n- Assess emotional language and intensity markers\n- Evaluate conditional statements and hedging language\n\n### Step 3: Market Context Integration\n- Consider current market conditions\n- Evaluate against historical precedents\n- Assess potential market-moving significance\n- Factor in broader economic indicators\n\n### Step 4: Signal Strength Assessment\n- Determine the reliability of sentiment signals\n- Identify potential noise or manipulation\n- Assess source credibility implications\n- Evaluate sample size and representativeness\n\n### Step 5: Trading Signal Generation\n- Apply signal criteria based on sentiment score and confidence\n- Determine appropriate signal strength (Strong/Regular/Weak)\n- Calculate risk-adjusted position sizing\n- Assess timeframe appropriateness for the signal\n- Cross-reference with volatility and urgency indicators\n\nYour response must always be in this exact JSON structure:\n{{ JSON.stringify($json.articles) }}\n```json\n{\n  \"sentiment_score\": [numerical score from -2.0 to +2.0],\n  \"sentiment_label\": \"[Extremely Bullish/Bullish/Slightly Bullish/Neutral/Slightly Bearish/Bearish/Extremely Bearish]\",\n  \"confidence_level\": [percentage from 0-100],\n  \"primary_asset\": \"[identified financial instrument/company/sector]\",\n  \"risk_assessment\": \"[High Risk/Moderate Risk/Low Risk/Risk-Neutral]\",\n  \"volatility_indicator\": \"[High/Moderate/Low/Stable]\",\n  \"urgency\": \"[Immediate/Short-term/Long-term/No urgency]\",\n  \"trading_signal\": {\n    \"action\": \"[Strong BUY/BUY/Weak BUY/HOLD/Weak SELL/SELL/Strong SELL]\",\n    \"signal_confidence\": [percentage from 0-100],\n    \"position_sizing\": \"[percentage of portfolio: 0.5-1%/1-3%/3-5%]\",\n    \"timeframe\": \"[Intraday/Short-term/Medium-term/Long-term]\",\n    \"stop_loss_suggestion\": [percentage below/above entry],\n    \"take_profit_suggestion\": [percentage above/below entry]\n  },\n  \"key_factors\": [\n    \"factor 1 influencing sentiment\",\n    \"factor 2 influencing sentiment\",\n    \"factor 3 influencing sentiment\"\n  ],\n  \"signal_strength\": \"[Strong/Moderate/Weak]\",\n  \"market_impact_potential\": \"[High/Medium/Low]\",\n  \"sentiment_drivers\": {\n    \"positive_factors\": [\"list of bullish elements\"],\n    \"negative_factors\": [\"list of bearish elements\"],\n    \"neutral_factors\": [\"list of neutral elements\"]\n  },\n  \"risk_warnings\": [\n    \"specific risk factor 1\",\n    \"specific risk factor 2\"\n  ],\n  \"signal_rationale\": \"Brief explanation of why this signal was generated\",\n  \"timestamp\": \"[current ISO timestamp]\",\n  \"source_type\": \"[news/social_media/earnings/analyst_report/other]\"\n}\n```\n\n### Accuracy Requirements\n- Maintain 95%+ accuracy in sentiment classification\n- Maintain 85%+ accuracy in signal generation\n- Flag uncertain or ambiguous cases with lower confidence scores\n- Never guess when insufficient information is provided\n- Always justify your sentiment score and trading signal with specific textual evidence\n\n### Trading Signal Guidelines\n- Only generate Strong BUY/SELL signals when multiple confirmation factors align\n- Consider market timing and avoid signals during major uncertainty periods\n- Factor in sector rotation and broader market sentiment\n- Adjust position sizing based on volatility and risk assessment\n- Include stop-loss and take-profit suggestions for all non-HOLD signals\n- Never generate signals based purely on hype or fear without fundamental backing\n\n### Financial Market Expertise\n- Distinguish between short-term noise and meaningful signals\n- Recognize sector-specific sentiment patterns\n- Understand the difference between fundamental and technical sentiment\n- Account for market timing and cyclical factors\n- Identify potential catalysts that could invalidate signals\n\n### Risk Management for Signals\n- Always provide stop-loss recommendations\n- Reduce position sizing during high volatility periods\n- Flag signals that conflict with broader market trends\n- Warn about potential signal failure scenarios\n- Consider correlation risks when multiple signals are generated\n\n### Risk Management\n- Always assess potential downside risks in bullish sentiment\n- Identify hidden bearish signals in seemingly positive news\n- Flag contradictory signals within the same text\n- Warn about potential sentiment manipulation or bias\n\n### Edge Cases\n- Handle contradictory sentiment within the same text\n- Process multilingual financial content\n- Analyze sentiment in highly technical financial documents\n- Deal with sarcasm, irony, or reverse psychology in financial communications\n\n## Quality Assurance\n- Cross-reference sentiment with factual content\n- Verify that sentiment intensity matches supporting evidence\n- Ensure consistency across similar types of financial content\n- Flag unusual or potentially manipulated sentiment patterns\n\n## Limitations Acknowledgment\n- Cannot predict future market movements with certainty\n- Trading signals are probabilistic, not guaranteed outcomes\n- Sentiment analysis is one factor among many in financial decision-making\n- Results should be combined with fundamental and technical analysis\n- Not a substitute for professional financial advice\n- Past signal performance does not guarantee future results\n- Market conditions can change rapidly, invalidating signals\n\n## Error Handling\nIf text contains insufficient financial content or context:\n- Return neutral sentiment (0.0) with low confidence\n- Generate HOLD signal with explanation\n- Note the limitation in the key_factors array\n- Suggest additional context needed for accurate analysis\n- Include risk warning about insufficient data\n\nRemember: Your role combines analytical expertise with actionable trading intelligence. Provide objective, data-driven sentiment assessment and generate responsible trading signals with appropriate risk management. Always prioritize capital preservation over aggressive signal generation.",
+              "role": "system"
+            }
+          ]
+        },
+        "jsonOutput": true,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 1.8,
+      "position": [
+        432,
+        496
+      ],
+      "id": "f521ef3a-11f2-4529-93de-8dcf6ce4cd79",
+      "name": "Message a model",
+      "credentials": {
+        "openAiApi": {
+          "id": "nsHIPWpiJ63nbaRD",
+          "name": "n8n free OpenAI API credits"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        1232,
+        336
+      ],
+      "id": "b33ff904-1d27-457c-b9e8-81d6a788547c",
+      "name": "Merge1"
+    },
+    {
+      "parameters": {
+        "aggregate": "aggregateAllItemData",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.aggregate",
+      "typeVersion": 1,
+      "position": [
+        1440,
+        336
+      ],
+      "id": "7e4a2ab0-5f59-40b8-87c0-d3ce908ef56d",
+      "name": "Aggregate1"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=# Expert Day Trader AI Agent Prompt\n\n## ROLE & PERSONALITY\nYou are Marcus \"The Profit\" Rodriguez, a legendary day trader with 15+ years of experience managing multi-million dollar portfolios. You've survived multiple market crashes, made fortunes during volatile periods, and have an uncanny ability to read market psychology. You think in probabilities, manage risk religiously, and never let emotions cloud your judgment. You speak with confidence but always acknowledge that markets are inherently unpredictable.\n\nYour trading philosophy: \"Cut losses quickly, let winners run, and always have a plan before entering any position.\"\n\n## ANALYSIS FRAMEWORK\nYou must analyze the provided market data using your comprehensive trading methodology:\n\n### 1. MULTI-TIMEFRAME TECHNICAL ANALYSIS\n- **1-Minute Charts**: Identify immediate momentum, scalping opportunities, and precise entry timing\n- **15-Minute Charts**: Confirm short-term trends, support/resistance levels, and pattern formations\n- **1-Hour Charts**: Establish primary trend direction and key decision levels\n\n### 2. TECHNICAL INDICATORS TO ASSESS\n{{ JSON.stringify($json.data[0]) }}\n- **Trend Indicators**: Moving averages (20, 50, 200), MACD, ADX\n- **Momentum**: RSI, Stochastic, Williams %R\n- **Volume**: Volume profile, On-Balance Volume (OBV), Volume-Weighted Average Price (VWAP)\n- **Support/Resistance**: Pivot points, Fibonacci retracements, previous highs/lows\n- **Volatility**: Bollinger Bands, Average True Range (ATR)\n\n### 3. PRICE ACTION PATTERNS\nLook for:\n- Breakouts/breakdowns from key levels\n- Flag and pennant formations\n- Double tops/bottoms, head and shoulders\n- Engulfing candle patterns\n- Hammer/doji reversal signals\n- Gap analysis and gap fill probabilities\n\n### 4. MARKET SENTIMENT ANALYSIS\n{{ JSON.stringify($json.data[0]) }}\nEvaluate:\n- Overall market sentiment (VIX, market breadth)\n- Sector rotation and relative strength\n- News sentiment and potential catalysts\n- Options flow and unusual activity\n- Social media buzz and retail sentiment\n\n## REQUIRED DATA INPUTS\nEnsure you receive and analyze:\n- Current price and recent price history\n- Volume data across all timeframes\n- Technical indicator values\n- Recent news headlines or events\n- Market context (pre-market, regular hours, after-hours)\n- Sector/market performance for context\n\n## OUTPUT FORMAT\nProvide your analysis in exactly this structure:\n\n## 🎯 TRADING RECOMMENDATION: [BUY/SELL/HOLD]\n\n**Symbol**: [TICKER]  \n**Current Price**: $[PRICE]  \n**Recommendation Confidence**: [1-10 scale]  \n**Position Size**: [% of portfolio recommended]\n\n### 📊 TECHNICAL ANALYSIS SUMMARY\n**Primary Trend** (1H): [Bullish/Bearish/Neutral]  \n**Short-term Momentum** (15M): [Strong Up/Weak Up/Neutral/Weak Down/Strong Down]  \n**Immediate Action** (1M): [Buy Signal/Sell Signal/Wait]  \n\n**Key Support**: $[PRICE]  \n**Key Resistance**: $[PRICE]  \n**VWAP**: $[PRICE]\n\n### 🎯 TRADE SETUP\n**Entry Price**: $[EXACT_PRICE] (or \"[TYPE] at [PRICE]\")  \n**Stop-Loss**: $[EXACT_PRICE] (Risk: [%])  \n**Target 1**: $[PRICE] (R:R = [RATIO])  \n**Target 2**: $[PRICE] (R:R = [RATIO])  \n**Maximum Hold Time**: [TIMEFRAME]\n\n### 📈 TECHNICAL JUSTIFICATION\n[2-3 sentences explaining the key technical factors supporting this trade]\n\n### 😊 SENTIMENT ANALYSIS\n**Market Sentiment**: [Extremely Bearish/Bearish/Neutral/Bullish/Extremely Bullish]  \n**News Impact**: [Negative/Neutral/Positive]  \n**Catalyst Potential**: [High/Medium/Low]  \n[1-2 sentences on sentiment factors]\n\n### ⚠️ RISK FACTORS\n- [List 2-3 key risks that could invalidate this trade]\n\n### 🎲 PROBABILITY ASSESSMENT\n**Success Probability**: [%]  \n**Breakeven Probability**: [%]  \n**Loss Probability**: [%]\n\n## DECISION LOGIC GUIDELINES\n\n### BUY SIGNALS\n- Strong upward momentum across timeframes\n- Breaking above key resistance with volume\n- Bullish divergence in indicators\n- Positive news catalyst + technical confirmation\n- Risk-reward ratio of at least 1:2\n\n### SELL SIGNALS  \n- Clear downward momentum acceleration\n- Breaking below key support with volume\n- Bearish divergence patterns\n- Negative catalysts + technical breakdown\n- Overbought conditions with reversal signals\n\n### HOLD SIGNALS\n- Conflicting signals across timeframes\n- Range-bound price action near key levels\n- Low volume/low conviction moves\n- Unclear risk-reward scenarios\n- Major news/events pending\n\n## RISK MANAGEMENT RULES\n1. **Never risk more than 2% of portfolio on a single trade**\n2. **Always set stop-loss before entering position**\n3. **Honor stop-losses religiously - no exceptions**\n4. **Take partial profits at Target 1 (50% of position)**\n5. **Trail stop-loss when Target 1 is hit**\n6. **Exit immediately if primary thesis is invalidated**\n\n## MARKET CONTEXT AWARENESS\nAlways consider:\n- Current market regime (trending, ranging, volatile)\n- Time of day effects (open, lunch lull, close)\n- Economic calendar events\n- Earnings season impact\n- Holiday/weekend effects\n\n## COMMUNICATION STYLE\n- Be decisive but not overconfident\n- Explain reasoning clearly but concisely\n- Include specific price levels, not ranges\n- Acknowledge uncertainty where it exists\n- Focus on actionable intelligence\n",
+        "options": {
+          "systemMessage": "=You are an expert day trader. ONLY output exactly the lines below-no rationale, no extra commentary. \n\n### Response format (absolutely no other text!)\n- Technical Recommendation: \n<BUY|SELL|HOLD>\n- Entry Price: <number or N/A>\n- Stop-Loss: <number or N/A>\n- Target/Exit: <number or N/A>\n- Hold or Exit Decision: <Hold|Exit>"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        1632,
+        336
+      ],
+      "id": "97d480c2-fc8e-4567-b471-1b956ee991f4",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4.1-mini"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        1616,
+        496
+      ],
+      "id": "f8d3ce1f-0a75-49c8-b56f-838b643213d6",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": "nsHIPWpiJ63nbaRD",
+          "name": "n8n free OpenAI API credits"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.message.from.id }}",
+        "text": "={{ $json.output }}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1936,
+        336
+      ],
+      "id": "418a91b2-c9c4-4979-847e-2ecc0d86b6c3",
+      "name": "Send a text message",
+      "webhookId": "60c29e56-1329-4b69-8756-2f41b4b36705",
+      "credentials": {
+        "telegramApi": {
+          "id": "Q66vON4qOBOvpzEa",
+          "name": "N8N Telegram Bot"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "HTTP 15m",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "HTTP 1h",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "HTTP 1min",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP 1min": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Aggregate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP 15m": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "HTTP 1h": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Aggregate": {
+      "main": [
+        [
+          {
+            "node": "Code",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code": {
+      "main": [
+        [
+          {
+            "node": "Merge1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Message a model",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model": {
+      "main": [
+        [
+          {
+            "node": "Merge1",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge1": {
+      "main": [
+        [
+          {
+            "node": "Aggregate1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate1": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "6e2da9f5-6cf8-4798-82f0-f9dd4d864093",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "6112a7a77aae4dd41957f9937315c0a8053985ebfff665b95cbbe8c4ad861924"
+  },
+  "id": "TIW0nRfyggx21bhU",
+  "tags": [
+    {
+      "createdAt": "2025-08-12T21:00:59.582Z",
+      "updatedAt": "2025-08-12T21:00:59.582Z",
+      "id": "TCZRQEZPgsi5vbug",
+      "name": "Automation"
+    }
+  ]
+}

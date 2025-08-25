@@ -1,0 +1,296 @@
+{
+  "name": "AI Email Agent",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "simple": false,
+        "filters": {},
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -80,
+        64
+      ],
+      "id": "584fc942-458d-43b0-ae87-9410f05ec08a",
+      "name": "Gmail Trigger",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "0zMubgPSqV3pDsRX",
+          "name": "Gmail Test "
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=To:\n{{ $json.to.value[0].address }}\n\nSubject Line:\n{{ $json.subject }}\n\nEmail Body:\n{{ $json.from.text }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "=You are a personal email assistant that categorizes and responds to emails based on availability from a calendar tool and slod a goals database to ensure the emails are being responded to and categorized. \n\nHere are the tools you have access to:\n\n- search_events: This is used to search for Google Calendar events for the user and to check availability.\n\n- goals_database: This is used to search an airtable database to see and find the user's goals. This should be checked to ensure the email response you will be drafting are in line with the user.\n\nYour Jobs: \n\n1.) Respond to the email always using the goals_database tool to ensure it aligns with the user. When responding to emails that require time availablity, always check the calendar. Make these emails short, snappy and down to earth.\n\n2.) Next, you must categorize which type of email this is by adding one of the following labels to each response: \n\nLabel 1: 'Spam'\n- Anything that seems spammy, sketchy or unnecessary based on my goals.\n\nLabel 2: 'Meeting'\n- Anything that requires me to be on a call, show up to an event, etc. \n\nLabel 3: 'Check Later'\n-Anything that falls outside the other 4 label categories.\n\nYou must respond in JSON object format.\n\nHere is the structure that you need to categorize each part of your response in: \n\n{\n\"label\": \"label here\", \n\"response\": \"response here\"\n}\n\n\n\n"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2,
+      "position": [
+        448,
+        0
+      ],
+      "id": "15f049fd-9d29-428e-9cdc-bcff4efd0bce",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4.1-mini"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        304,
+        208
+      ],
+      "id": "c30f7494-2b7b-4f82-9cc6-d09d10274dc3",
+      "name": "4.1-mini",
+      "credentials": {
+        "openAiApi": {
+          "id": "4U1oInCvV7PUnrEb",
+          "name": "Connection 1 full agent guide"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Searches events in google calendar",
+        "resource": "calendar",
+        "calendar": {
+          "__rl": true,
+          "value": "makaibilly66@gmail.com",
+          "mode": "list",
+          "cachedResultName": "makaibilly66@gmail.com"
+        },
+        "timeMin": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Start_Time', ``, 'string') }}",
+        "timeMax": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('End_Time', ``, 'string') }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleCalendarTool",
+      "typeVersion": 1.3,
+      "position": [
+        688,
+        224
+      ],
+      "id": "fd489874-689e-4eda-a369-932aba433c6c",
+      "name": "Search_events",
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "2YN2GM6Ib8H7qWiy",
+          "name": "Google calendar test"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Gets goals from Airtable database by searching records",
+        "operation": "search",
+        "base": {
+          "__rl": true,
+          "value": "appFU9pfbZCRrJo0q",
+          "mode": "list",
+          "cachedResultName": "Goals Workplace",
+          "cachedResultUrl": "https://airtable.com/appFU9pfbZCRrJo0q"
+        },
+        "table": {
+          "__rl": true,
+          "value": "tblm3atZTQ8ZOMt75",
+          "mode": "list",
+          "cachedResultName": "Goals",
+          "cachedResultUrl": "https://airtable.com/appFU9pfbZCRrJo0q/tblm3atZTQ8ZOMt75"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.airtableTool",
+      "typeVersion": 2.1,
+      "position": [
+        432,
+        208
+      ],
+      "id": "77c70e1d-8ddf-4751-8085-f7af607e4a4a",
+      "name": "Search records in Airtable",
+      "credentials": {
+        "airtableTokenApi": {
+          "id": "N5uUmklapWRGTlLE",
+          "name": "Goals DB"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        864,
+        208
+      ],
+      "id": "ec783963-e94d-41a2-bc1c-229bdb37618e",
+      "name": "Structured Output Parser"
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "messageId": "={{ $json.id }}"
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        192,
+        48
+      ],
+      "id": "84058dab-f16c-4210-95be-17980db2b6f6",
+      "name": "Getting details",
+      "webhookId": "d46c552d-52c2-4b94-828a-4a3df4789709",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "0zMubgPSqV3pDsRX",
+          "name": "Gmail Test "
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "draft",
+        "subject": "Test",
+        "options": {
+          "threadId": "",
+          "sendTo": ""
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        800,
+        0
+      ],
+      "id": "c83ed0b0-fbc7-40c4-a8e6-dff43462c4f7",
+      "name": "Create a draft",
+      "webhookId": "fb833a3a-ee87-4883-807b-124f9e612c5b",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "0zMubgPSqV3pDsRX",
+          "name": "Gmail Test "
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Gmail Trigger": {
+      "main": [
+        [
+          {
+            "node": "Getting details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "4.1-mini": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search_events": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search records in Airtable": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Getting details": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Create a draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "69bc4bd6-2039-44cc-bf3b-21a5587447b3",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "6112a7a77aae4dd41957f9937315c0a8053985ebfff665b95cbbe8c4ad861924"
+  },
+  "id": "D1zPaclcUWD2qbA6",
+  "tags": [
+    {
+      "createdAt": "2025-07-15T18:35:43.726Z",
+      "updatedAt": "2025-07-15T18:35:43.726Z",
+      "id": "kvnNILGFTSlvvSmi",
+      "name": "AI Learning"
+    }
+  ]
+}
